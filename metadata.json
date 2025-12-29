@@ -1,0 +1,5 @@
+{
+  "name": "SpinBlade Defense",
+  "description": "A tower defense game where you place rotating blade machines to stop zombies. Harvest toolboxes, merge machines, and survive endless waves.",
+  "requestFramePermissions": []
+}
