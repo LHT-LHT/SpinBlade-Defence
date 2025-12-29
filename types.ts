@@ -60,5 +60,6 @@ export interface FloatingText {
 export enum GameState {
   MENU,
   PLAYING,
+  PAUSED,
   GAMEOVER
 }

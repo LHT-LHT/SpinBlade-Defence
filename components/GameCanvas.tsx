@@ -6,7 +6,7 @@ import {
 import { 
   Zombie, Machine, Toolbox, Point, GameState, Particle, FloatingText 
 } from '../types';
-import { Hammer, Coins, Play, RotateCcw, X, Swords, FastForward } from 'lucide-react';
+import { Hammer, Coins, Play, RotateCcw, X, Swords, FastForward, Pause } from 'lucide-react';
 
 export const GameCanvas: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -98,6 +98,16 @@ export const GameCanvas: React.FC = () => {
     if (machinesRef.current.some(m => m.x === gx && m.y === gy)) return false;
     if (toolboxesRef.current.some(t => t.x === gx && t.y === gy)) return false;
     return true;
+  };
+
+  const togglePause = () => {
+    if (gameStateRef.current === GameState.PLAYING) {
+      gameStateRef.current = GameState.PAUSED;
+      setUiState(GameState.PAUSED);
+    } else if (gameStateRef.current === GameState.PAUSED) {
+      gameStateRef.current = GameState.PLAYING;
+      setUiState(GameState.PLAYING);
+    }
   };
 
   // --- Game Loop Logic ---
@@ -982,6 +992,18 @@ export const GameCanvas: React.FC = () => {
           </div>
         )}
 
+        {uiState === GameState.PAUSED && (
+          <div className="absolute inset-0 bg-black/40 flex flex-col items-center justify-center text-white z-20 backdrop-blur-sm">
+            <h1 className="text-4xl font-bold mb-4 text-white drop-shadow-lg tracking-widest">PAUSED</h1>
+            <button 
+              onClick={togglePause}
+              className="bg-yellow-500 hover:bg-yellow-400 text-black font-bold py-3 px-8 rounded-full flex items-center gap-2 pointer-events-auto shadow-xl transition-transform transform hover:scale-105"
+            >
+              <Play fill="currentColor" size={20} /> RESUME
+            </button>
+          </div>
+        )}
+
         {uiState === GameState.GAMEOVER && (
           <div className="absolute inset-0 bg-red-900/80 flex flex-col items-center justify-center text-white z-20 backdrop-blur-md">
             <h1 className="text-6xl font-black mb-4 text-white drop-shadow-xl">DEFEAT</h1>
@@ -1034,6 +1056,24 @@ export const GameCanvas: React.FC = () => {
              <span>{speed}x</span>
            </div>
            <span className="text-xs mt-1">SPEED</span>
+        </button>
+
+        <button
+          onClick={togglePause}
+          disabled={uiState === GameState.MENU || uiState === GameState.GAMEOVER}
+          className={`
+            px-6 py-4 rounded-xl font-bold text-lg flex flex-col items-center shadow-lg transition-all border-b-4 active:border-b-0 active:translate-y-1 min-w-[100px]
+            ${uiState === GameState.PAUSED
+              ? 'bg-yellow-500 border-yellow-700 text-black hover:bg-yellow-400' 
+              : 'bg-gray-700 border-gray-800 text-gray-300 hover:bg-gray-600'
+            }
+          `}
+        >
+           <div className="flex items-center gap-2">
+             {uiState === GameState.PAUSED ? <Play size={24} /> : <Pause size={24} />}
+             <span>{uiState === GameState.PAUSED ? "RESUME" : "PAUSE"}</span>
+           </div>
+           <span className="text-xs mt-1">TIME</span>
         </button>
 
         <div className="text-gray-400 text-xs max-w-xs ml-4 hidden md:block">
