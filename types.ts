@@ -18,6 +18,7 @@ export interface Zombie extends Entity {
   speed: number;
   pathIndex: number; // Current index in the path array
   frozen: number; // Frames frozen/slowed
+  isBoss?: boolean; // New field for boss status
 }
 
 export interface Machine extends Entity {

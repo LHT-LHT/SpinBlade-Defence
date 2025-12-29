@@ -6,7 +6,7 @@ import {
 import { 
   Zombie, Machine, Toolbox, Point, GameState, Particle, FloatingText 
 } from '../types';
-import { Hammer, Coins, Play, RotateCcw, X, Swords } from 'lucide-react';
+import { Hammer, Coins, Play, RotateCcw, X, Swords, FastForward } from 'lucide-react';
 
 export const GameCanvas: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -26,7 +26,6 @@ export const GameCanvas: React.FC = () => {
   const spawnTimerRef = useRef<number>(0);
   
   // Interaction State
-  // Storing simple primitive values in dragRef to avoid stale closure issues
   const dragRef = useRef<{ machineId: string, currentX: number, currentY: number } | null>(null);
   const cursorRef = useRef<Point>({ x: 0, y: 0 });
 
@@ -36,6 +35,14 @@ export const GameCanvas: React.FC = () => {
   const [uiWave, setUiWave] = useState(1);
   const [cost, setCost] = useState(BASE_MACHINE_COST);
   const [isPlacing, setIsPlacing] = useState(false);
+  const [speed, setSpeed] = useState(1);
+
+  // Ref for speed to access inside animation loop closure
+  const speedRef = useRef(1);
+
+  useEffect(() => {
+    speedRef.current = speed;
+  }, [speed]);
 
   // --- Helpers ---
   const spawnFloatingText = (x: number, y: number, text: string, color: string, size = 16) => {
@@ -43,7 +50,7 @@ export const GameCanvas: React.FC = () => {
       id: Math.random().toString(36),
       x, y, text, life: 60, color, 
       // @ts-ignore
-      size // hack adding size to interface dynamically for now
+      size 
     });
   };
 
@@ -88,8 +95,6 @@ export const GameCanvas: React.FC = () => {
   const isValidPlacement = (gx: number, gy: number): boolean => {
     if (gx < 0 || gx >= GRID_COLS || gy < 0 || gy >= GRID_ROWS) return false;
     if (isPathTile(gx, gy)) return false;
-    // For manual placement (Buy), we don't want to stack on machines unless we implement "Buy to Merge" logic later.
-    // For now, Buy = Empty Spot only.
     if (machinesRef.current.some(m => m.x === gx && m.y === gy)) return false;
     if (toolboxesRef.current.some(t => t.x === gx && t.y === gy)) return false;
     return true;
@@ -112,13 +117,21 @@ export const GameCanvas: React.FC = () => {
     setCost(BASE_MACHINE_COST);
     spawnTimerRef.current = 0;
     setIsPlacing(false);
+    setSpeed(1);
   };
 
-  const spawnZombie = () => {
+  const spawnZombie = (isBoss = false) => {
     const startNode = PATH_COORDINATES[0];
     const wave = waveRef.current;
-    // Scale HP exponentially-ish
-    const hp = 40 * Math.pow(1.15, wave) + (wave * 10);
+    
+    // Scale HP
+    let hp = 40 * Math.pow(1.15, wave) + (wave * 10);
+    let speed = 1.0 + Math.min(2, wave * 0.05);
+
+    if (isBoss) {
+        hp *= 5; // Boss has 5x HP
+        speed *= 0.6; // Boss is slower/heavier
+    }
     
     zombiesRef.current.push({
       id: Math.random().toString(36),
@@ -129,9 +142,10 @@ export const GameCanvas: React.FC = () => {
       hp,
       maxHp: hp,
       level: wave,
-      speed: 1.0 + Math.min(2, wave * 0.05), // Cap speed eventually
+      speed: speed,
       pathIndex: 0,
-      frozen: 0
+      frozen: 0,
+      isBoss
     });
   };
 
@@ -168,15 +182,24 @@ export const GameCanvas: React.FC = () => {
 
     // Spawning: Waves are continuous but get faster
     const spawnRate = Math.max(20, 120 - waveRef.current * 3);
+    
     if (frameRef.current % spawnRate === 0) {
-      spawnZombie();
-      spawnTimerRef.current++;
-      // New wave every 10 zombies
-      if (spawnTimerRef.current >= 10) {
-        waveRef.current++;
-        setUiWave(waveRef.current);
-        spawnTimerRef.current = 0;
-        spawnFloatingText(GRID_COLS * TILE_SIZE / 2, GRID_ROWS * TILE_SIZE / 2, `WAVE ${waveRef.current}`, '#fbbf24', 40);
+      // 10 regulars then 1 boss = 11 units per wave
+      if (spawnTimerRef.current < 10) {
+          spawnZombie(false);
+          spawnTimerRef.current++;
+      } else if (spawnTimerRef.current === 10) {
+          // Boss Spawn
+          spawnZombie(true);
+          spawnFloatingText(GRID_COLS * TILE_SIZE / 2, GRID_ROWS * TILE_SIZE / 2, `BOSS!`, '#ef4444', 50);
+          spawnTimerRef.current++;
+      } else {
+         // Wait for all zombies to clear before starting next wave?
+         // Or just auto next wave. Let's do auto next wave for endless feel but reset counter
+         waveRef.current++;
+         setUiWave(waveRef.current);
+         spawnTimerRef.current = 0;
+         spawnFloatingText(GRID_COLS * TILE_SIZE / 2, GRID_ROWS * TILE_SIZE / 2, `WAVE ${waveRef.current}`, '#fbbf24', 40);
       }
     }
 
@@ -218,8 +241,6 @@ export const GameCanvas: React.FC = () => {
 
     // Update Machines & Collision
     machinesRef.current.forEach(m => {
-      // If dragging, don't spin or attack to give visual clarity? 
-      // Actually, spinning while dragging looks cool.
       
       m.angle += m.rotationSpeed;
       const angleStep = (Math.PI * 2) / m.bladeCount;
@@ -237,8 +258,10 @@ export const GameCanvas: React.FC = () => {
            // Hit Zombies
            zombiesRef.current.forEach(z => {
              const zDist = Math.sqrt((z.pixelX - bx) ** 2 + (z.pixelY - by) ** 2);
-             // Hitbox size 25
-             if (zDist < 25 && frameRef.current % 6 === 0) { // Tick damage
+             // Hitbox size depending on boss
+             const hitBox = z.isBoss ? 45 : 25;
+
+             if (zDist < hitBox && frameRef.current % 6 === 0) { // Tick damage
                z.hp -= m.damage;
                spawnParticles(bx, by, '#ef4444', 1, 2);
              }
@@ -258,12 +281,20 @@ export const GameCanvas: React.FC = () => {
 
     // Cleanup Dead Zombies
     for (let i = zombiesRef.current.length - 1; i >= 0; i--) {
-      if (zombiesRef.current[i].hp <= 0) {
-        // Gold reward based on max HP or level
-        const reward = Math.floor(10 + (zombiesRef.current[i].level * 2));
+      const z = zombiesRef.current[i];
+      if (z.hp <= 0) {
+        // Gold reward
+        let reward = Math.floor(10 + (z.level * 2));
+        if (z.isBoss) reward *= 5;
+
         addGold(reward);
-        spawnFloatingText(zombiesRef.current[i].pixelX, zombiesRef.current[i].pixelY - 20, `+${reward}G`, '#fbbf24');
-        spawnParticles(zombiesRef.current[i].pixelX, zombiesRef.current[i].pixelY, '#881337', 10);
+        
+        const txtColor = z.isBoss ? '#ef4444' : '#fbbf24';
+        const txtSize = z.isBoss ? 24 : 16;
+        
+        spawnFloatingText(z.pixelX, z.pixelY - 20, `+${reward}G`, txtColor, txtSize);
+        spawnParticles(z.pixelX, z.pixelY, '#881337', z.isBoss ? 25 : 10);
+        
         zombiesRef.current.splice(i, 1);
       }
     }
@@ -555,28 +586,44 @@ export const GameCanvas: React.FC = () => {
       
       // Arm
       ctx.strokeStyle = '#4b5563';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(0, 0);
-      ctx.lineTo(m.range * 0.8, 0);
+      ctx.lineTo(m.range * 0.7, 0);
       ctx.stroke();
 
-      // Blade (Anime Scythe Style)
-      ctx.translate(m.range, 0);
+      // Blade (Realistic Metallic Curved)
+      ctx.translate(m.range * 0.8, 0);
       ctx.rotate(Math.PI / 2); // Perpendicular to arm
       
-      ctx.fillStyle = '#e2e8f0';
+      // Gradient for realistic metal look
+      const grad = ctx.createLinearGradient(-5, -15, 5, 15);
+      grad.addColorStop(0, '#e2e8f0');
+      grad.addColorStop(0.5, '#94a3b8');
+      grad.addColorStop(1, '#64748b');
+
+      ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.moveTo(0, -10);
-      ctx.bezierCurveTo(15, -5, 15, 5, 0, 10); // Curved blade
-      ctx.lineTo(-5, 0);
+      ctx.moveTo(0, -15);
+      ctx.bezierCurveTo(20, -5, 20, 10, 0, 15); // Sharp curve
+      ctx.lineTo(-6, 0);
       ctx.closePath();
       ctx.fill();
       
-      // Energy Edge
+      // Shiny Edge
       ctx.strokeStyle = stats.color;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 1;
       ctx.stroke();
+
+      // Gleam line
+      ctx.strokeStyle = 'white';
+      ctx.globalAlpha = 0.6;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -10);
+      ctx.lineTo(10, 0);
+      ctx.stroke();
+      ctx.globalAlpha = 1.0;
 
       ctx.restore();
     }
@@ -597,6 +644,11 @@ export const GameCanvas: React.FC = () => {
     ctx.save();
     ctx.translate(z.pixelX, z.pixelY);
     
+    // Scale for Boss
+    if (z.isBoss) {
+        ctx.scale(1.8, 1.8);
+    }
+
     // Anime Chibi Style
     
     // Color variants based on level range
@@ -604,7 +656,12 @@ export const GameCanvas: React.FC = () => {
     let shirtColor = '#1e3a8a'; // Blue
     let eyeColor = 'white';
 
-    if (z.level >= 10) { skinColor = '#c084fc'; shirtColor = '#000'; eyeColor = 'red'; } // Boss
+    if (z.isBoss) {
+        skinColor = '#dc2626'; // Red skin
+        shirtColor = '#1f2937'; // Black Armor
+        eyeColor = '#fbbf24'; // Glowing eyes
+    }
+    else if (z.level >= 10) { skinColor = '#c084fc'; shirtColor = '#000'; eyeColor = 'red'; } // Boss
     else if (z.level >= 6) { skinColor = '#fca5a5'; shirtColor = '#7f1d1d'; } // Red Tank
     else if (z.level >= 3) { skinColor = '#93c5fd'; shirtColor = '#1e40af'; } // Blue Speed
 
@@ -638,8 +695,23 @@ export const GameCanvas: React.FC = () => {
     ctx.arc(5, -5, 1.5, 0, Math.PI * 2);
     ctx.fill();
 
+    // Boss Crown?
+    if (z.isBoss) {
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.moveTo(-10, -18);
+        ctx.lineTo(-5, -25);
+        ctx.lineTo(0, -18);
+        ctx.lineTo(5, -25);
+        ctx.lineTo(10, -18);
+        ctx.lineTo(10, -14);
+        ctx.lineTo(-10, -14);
+        ctx.closePath();
+        ctx.fill();
+    }
+
     // Level indicator above head
-    if (z.level > 1) {
+    if (z.level > 1 && !z.isBoss) {
        ctx.fillStyle = 'white';
        ctx.strokeStyle = 'black';
        ctx.lineWidth = 2;
@@ -849,7 +921,12 @@ export const GameCanvas: React.FC = () => {
 
     let animationFrameId: number;
     const render = () => {
-      update();
+      // Speed multiplier loop
+      const iterations = speedRef.current;
+      for (let i = 0; i < iterations; i++) {
+        update();
+      }
+      
       draw(ctx);
       animationFrameId = requestAnimationFrame(render);
     };
@@ -941,7 +1018,25 @@ export const GameCanvas: React.FC = () => {
           {!isPlacing && <span className="text-sm opacity-80 mt-1">{cost} Gold</span>}
         </button>
 
-        <div className="text-gray-400 text-xs max-w-xs ml-4">
+        <button
+          onClick={() => setSpeed(prev => prev === 1 ? 2 : 1)}
+          disabled={uiState !== GameState.PLAYING}
+          className={`
+            px-6 py-4 rounded-xl font-bold text-lg flex flex-col items-center shadow-lg transition-all border-b-4 active:border-b-0 active:translate-y-1 min-w-[100px]
+            ${speed === 2 
+              ? 'bg-yellow-500 border-yellow-700 text-black hover:bg-yellow-400' 
+              : 'bg-gray-700 border-gray-800 text-gray-300 hover:bg-gray-600'
+            }
+          `}
+        >
+           <div className="flex items-center gap-2">
+             <FastForward size={24} />
+             <span>{speed}x</span>
+           </div>
+           <span className="text-xs mt-1">SPEED</span>
+        </button>
+
+        <div className="text-gray-400 text-xs max-w-xs ml-4 hidden md:block">
           <p className="flex items-center gap-1"><Swords size={12}/> Drag onto same level to MERGE</p>
           <p className="flex items-center gap-1 mt-1"><Coins size={12}/> Kill zombies & break boxes for GOLD</p>
         </div>
