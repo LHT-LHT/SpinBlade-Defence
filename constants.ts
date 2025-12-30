@@ -1,4 +1,4 @@
-import { Point } from './types';
+import { Point, MachineType } from './types';
 
 // Grid Configuration
 export const TILE_SIZE = 60;
@@ -7,17 +7,17 @@ export const GRID_ROWS = 12;
 
 // Colors - Anime/Cartoon Style
 export const COLORS = {
-  GRASS_LIGHT: '#86efac', // Light Mint
-  GRASS_DARK: '#4ade80',  // Vibrant Green
-  PATH: '#fde047',        // Bright Yellow/Sand
-  PATH_BORDER: '#b45309', // Brown outline
-  UI_BG: '#1e1b4b',       // Dark Blue/Purple
-  ACCENT: '#f472b6',      // Pink accent
+  GRASS_LIGHT: '#374151', // Darker tactical ground (Grey-ish)
+  GRASS_DARK: '#1f2937',  // Darker checkboard
+  PATH: '#4b5563',        // Concrete road
+  PATH_BORDER: '#000000', // Black outline
+  UI_BG: '#111827',       // Almost black
+  ACCENT: '#fbbf24',      // Gold accent
 };
 
 // Game Balance
 export const INITIAL_GOLD = 150;
-export const BASE_MACHINE_COST = 50;
+export const BASE_MACHINE_COST = 60;
 
 // Path Definition (Grid Coordinates)
 export const PATH_COORDINATES: Point[] = [
@@ -31,18 +31,38 @@ export const PATH_COORDINATES: Point[] = [
   { x: 5, y: 9 }, { x: 5, y: 10 }, { x: 5, y: 11 }, { x: 5, y: 12 } // Exit
 ];
 
-// Helper to check if a tile is on the path
 export const isPathTile = (x: number, y: number): boolean => {
   return PATH_COORDINATES.some(p => p.x === x && p.y === y);
 };
 
-export const MACHINE_STATS = {
-  1: { blades: 2, speed: 0.1, range: 70, damage: 10, color: '#94a3b8' }, // Slate
-  2: { blades: 2, speed: 0.15, range: 80, damage: 25, color: '#3b82f6' }, // Blue
-  3: { blades: 3, speed: 0.2, range: 90, damage: 50, color: '#10b981' }, // Emerald
-  4: { blades: 3, speed: 0.25, range: 100, damage: 100, color: '#8b5cf6' }, // Violet
-  5: { blades: 4, speed: 0.3, range: 110, damage: 200, color: '#ec4899' }, // Pink
-  6: { blades: 4, speed: 0.35, range: 125, damage: 400, color: '#f59e0b' }, // Amber
-  7: { blades: 5, speed: 0.4, range: 140, damage: 800, color: '#ef4444' }, // Red
-  8: { blades: 6, speed: 0.5, range: 160, damage: 1500, color: '#ffffff' }, // White
+interface MachineStat {
+  type: MachineType;
+  damage: number;
+  range: number;
+  color: string;
+  // Blade
+  blades?: number;
+  speed?: number; // Rotation speed
+  // Gun
+  fireRate?: number; // Frames
+  projectileSpeed?: number;
+}
+
+export const MACHINE_STATS: Record<number, MachineStat> = {
+  // BLADES (Close Range, AOE)
+  1: { type: 'BLADE', blades: 2, speed: 0.05, range: 70, damage: 12, color: '#94a3b8' }, // Rusty
+  2: { type: 'BLADE', blades: 3, speed: 0.07, range: 75, damage: 25, color: '#60a5fa' }, // Steel
+  3: { type: 'BLADE', blades: 4, speed: 0.09, range: 80, damage: 45, color: '#818cf8' }, // Titanium
+  
+  // GUNS (Medium Range, Single Target, Fast)
+  4: { type: 'GUN', fireRate: 30, projectileSpeed: 10, range: 180, damage: 35, color: '#34d399' }, // Sentry
+  5: { type: 'GUN', fireRate: 15, projectileSpeed: 12, range: 200, damage: 40, color: '#10b981' }, // Gatling
+  6: { type: 'GUN', fireRate: 8, projectileSpeed: 15, range: 220, damage: 45, color: '#059669' }, // Minigun
+  
+  // CANNONS (Long Range, Splash, Slow)
+  7: { type: 'CANNON', fireRate: 90, projectileSpeed: 8, range: 300, damage: 300, color: '#fbbf24' }, // Howitzer
+  8: { type: 'CANNON', fireRate: 75, projectileSpeed: 9, range: 350, damage: 500, color: '#f59e0b' }, // Tank
+  
+  // LASER (Endgame)
+  9: { type: 'LASER', blades: 2, speed: 0.3, range: 150, damage: 2000, color: '#ef4444' }, // Death Ray
 };

@@ -11,6 +11,8 @@ export interface Entity {
   pixelY: number; // Smooth animation Y
 }
 
+export type EnemyType = 'NORMAL' | 'DOG' | 'BOSS';
+
 export interface Zombie extends Entity {
   hp: number;
   maxHp: number;
@@ -18,16 +20,37 @@ export interface Zombie extends Entity {
   speed: number;
   pathIndex: number; // Current index in the path array
   frozen: number; // Frames frozen/slowed
-  isBoss?: boolean; // New field for boss status
+  enemyType: EnemyType;
 }
+
+export type MachineType = 'BLADE' | 'GUN' | 'CANNON' | 'LASER';
 
 export interface Machine extends Entity {
   level: number;
-  bladeCount: number;
-  rotationSpeed: number;
-  range: number; // Radius in pixels
+  type: MachineType;
+  // Blade specifics
+  bladeCount?: number;
+  rotationSpeed?: number;
+  angle: number; 
+  // Gun/Cannon specifics
+  fireRate?: number; // Frames between shots
+  cooldown: number; // Current cooldown
+  range: number;
   damage: number;
-  angle: number; // Current rotation angle in radians
+}
+
+export interface Projectile {
+  id: string;
+  x: number;
+  y: number;
+  targetId: string; // Homing or just for initial vector
+  vx: number;
+  vy: number;
+  damage: number;
+  speed: number;
+  type: 'BULLET' | 'SHELL';
+  life: number;
+  isSplash: boolean;
 }
 
 export interface Toolbox extends Entity {
